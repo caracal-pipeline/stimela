@@ -689,6 +689,12 @@ class Recipe(Cargo):
             # collect from inputs and outputs
             for io in self.inputs, self.outputs:
                 for name, schema in io.items():
+                    if schema.path_policies.access_parent or schema.path_policies.write_parent:
+                        log.warning(
+                            f"recipe '{fqname}' parameter '{name}': parent mount policies apply to cab parameters. "
+                            "Set path_policies.access_parent or path_policies.write_parent on the cab parameter, "
+                            "or configure backend.singularity.bind_dirs for the recipe."
+                        )
                     if schema.aliases:
                         ## NB skip this check, allow aliases to override
                         # if schema.dtype != "str" or schema.choices or schema.writable:

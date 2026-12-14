@@ -138,7 +138,7 @@ An optional ``path_policies`` subsection (**NB: new as of Stimela 2.1**) can be 
 
 * ``path_policies.mkdir_parent: false`` tells Stimela not to create parent directories if they don't exist. The default is true. **NB: in versions prior to 2.1** the same was achieved via ``mkdir: true``; from 2.1 onwards, the logic for parent directories and the output directory itself is specified separately via this option and ``mkdir``, respectively.
 
-* ``path_policies.access_parent: true`` tells Stimela that the cargo needs to access the parent directory of the object (and write to it, if ``path_policies.write_parent: true`` is set). This is meant for the (not uncommon) scenario where tools want to create intermediate or scratch files in the same directory as their inputs -- Stimela needs to be aware of this, as its container-based :ref:`backends <backend_reference>` are pretty strict about allowing access to the underlying filesystem. 
+* On a cab parameter, ``path_policies.access_parent: true`` requests read access to the parent directory inside the Singularity container. Use ``path_policies.write_parent: true`` when the cab needs to create or remove entries in that directory. Stimela warns if either policy is enabled on a recipe parameter. To share a directory across steps, set ``backend.singularity.bind_dirs`` on the recipe.
 
 * ``path_policies.remove_if_exists: true`` removes existing output file(s) before running the cargo. Default is false.
 
