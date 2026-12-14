@@ -1,0 +1,22 @@
+# stimela -b nix build examples/nix_wsclean.yml demo
+# stimela -b nix run examples/nix_wsclean.yml demo
+opts:
+  backend:
+    select: nix
+    nix:
+      flake: github:phiadaarr/nixpkgs/959e1d63c733ad69b798a6b4dbe76ea777ef6471
+
+cabs:
+  wsclean:
+    command: wsclean
+    args: [--version]
+    backend:
+      nix:
+        packages: [wsclean]
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+
+demo:
+  steps:
+    version:
+      cab: wsclean

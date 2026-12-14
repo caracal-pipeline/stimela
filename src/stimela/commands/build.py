@@ -8,18 +8,21 @@ from .run import run
 @click.command(
     "build",
     help="""
-    Builds singularity images required by the recipe. Only available if the singularity backend is selected.
+    Prepare the recipe's Singularity images or Nix packages. Select Nix with stimela -b nix build.
     """,
     no_args_is_help=True,
 )
 @click.option(
-    "-r", "--rebuild", is_flag=True, help="""rebuilds all images from scratch. Default builds missing images only."""
+    "-r",
+    "--rebuild",
+    is_flag=True,
+    help="""rebuild Singularity images from scratch. This option applies only to Singularity.""",
 )
 @click.option(
     "-a",
     "--all-steps",
     is_flag=True,
-    help="""builds images for all steps. Default is to omit explicitly skipped steps.""",
+    help="""build dependencies for all steps. Default is to omit explicitly skipped steps.""",
 )
 @click.option(
     "-s",
@@ -27,7 +30,7 @@ from .run import run
     "step_ranges",
     metavar="STEP(s)",
     multiple=True,
-    help="""only build images for specific step(s) from the recipe. Use commas, or give multiple times to cherry-pick
+    help="""only build dependencies for selected steps. Use commas, or give multiple times to cherry-pick
             steps. Use [BEGIN]:[END] to specify a range of steps. Note that cherry-picking an individual step via this
             option also impies --enable-step.""",
 )
@@ -37,7 +40,7 @@ from .run import run
     "tags",
     metavar="TAG(s)",
     multiple=True,
-    help="""only build images for steps wth the given tags (and also steps tagged as "always").
+    help="""only build dependencies for steps with the given tags (and also steps tagged as "always").
                 Use commas, or give multiple times for multiple tags.""",
 )
 @click.option(
@@ -54,7 +57,7 @@ from .run import run
     "enable_steps",
     metavar="STEP(s)",
     multiple=True,
-    help="""Build image for step(s) even if the recipe marks them as skipped. Use commas, or give multiple times
+    help="""Build dependencies for step(s) even if the recipe marks them as skipped. Use commas, or give multiple times
                 for multiple steps.""",
 )
 @click.option(

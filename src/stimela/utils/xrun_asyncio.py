@@ -87,7 +87,7 @@ def xrun(
     if log is None:
         from .xrun_poll import xrun_nolog
 
-        return xrun_nolog(command, name=command_name, shell=shell)
+        return xrun_nolog(command, name=command_name, shell=shell, env=env)
 
     # this part is never inside the container
     import stimela
@@ -122,7 +122,7 @@ def xrun(
 
         proc = loop.run_until_complete(
             asyncio.create_subprocess_exec(
-                *command, limit=1024**3, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+                *command, limit=1024**3, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env
             )
         )
 

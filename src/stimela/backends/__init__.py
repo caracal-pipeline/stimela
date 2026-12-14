@@ -12,12 +12,13 @@ from stimela.stimelogging import log_exception
 
 from .kube import KubeBackendOptions
 from .native import NativeBackendOptions
+from .nix import NixBackendOptions
 from .singularity import SingularityBackendOptions
 from .slurm import SlurmOptions
 
 ## left as memo to self
 # Backend = Enum("Backend", "docker singularity podman kubernetes native", module=__name__)
-Backend = Enum("Backend", "singularity kube native", module=__name__)
+Backend = Enum("Backend", "singularity kube native nix", module=__name__)
 
 SUPPORTED_BACKENDS = set(Backend.__members__)
 
@@ -58,6 +59,7 @@ class StimelaBackendOptions(object):
     singularity: Optional[SingularityBackendOptions] = EmptyClassDefault(SingularityBackendOptions)
     kube: Optional[KubeBackendOptions] = EmptyClassDefault(KubeBackendOptions)
     native: Optional[NativeBackendOptions] = EmptyClassDefault(NativeBackendOptions)
+    nix: Optional[NixBackendOptions] = EmptyClassDefault(NixBackendOptions)
     docker: Optional[Dict] = None  # placeholder for future impl
     slurm: Optional[SlurmOptions] = EmptyClassDefault(SlurmOptions)
 
@@ -84,6 +86,8 @@ class StimelaBackendOptions(object):
             self.native = NativeBackendOptions()
         if self.kube is None and get_backend("kube"):
             self.kube = KubeBackendOptions()
+        if self.nix is None and get_backend("nix"):
+            self.nix = NixBackendOptions()
         if self.slurm is None:
             self.slurm = SlurmOptions()
 

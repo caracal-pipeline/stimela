@@ -1240,7 +1240,7 @@ class Recipe(Cargo):
         backend = OmegaConf.merge(backend, self.backend or {})
         # build recursively
         log = log or self.log
-        log.info(f"building image(s) for recipe '{self.fqname}'")
+        log.info(f"building dependencies for recipe '{self.fqname}'")
         for step in self.steps.values():
             step.build(backend, rebuild=rebuild, build_skips=build_skips, log=log)
 

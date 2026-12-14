@@ -81,6 +81,11 @@ def run(
 
     args, log_args = build_command_line(cab, params, subst, virtual_env=venv, log=log)
 
+    return run_command(cab, args, log_args, fqname, log, wrapper)
+
+
+def run_command(cab, args, log_args, fqname, log, wrapper, env=None):
+    """Run a prepared cab command with the local process monitor and output wranglers."""
     cabstat = cab.reset_status()
 
     command_name = cab.flavour.command_name
@@ -103,6 +108,7 @@ def run(
         args[0],
         args[1:],
         shell=False,
+        env=env,
         log=log,
         output_wrangler=cabstat.apply_wranglers,
         return_errcode=True,

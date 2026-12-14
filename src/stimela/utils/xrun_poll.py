@@ -28,12 +28,12 @@ def global_logger():
     return log
 
 
-def xrun_nolog(command, name=None, shell=True):
+def xrun_nolog(command, name=None, shell=True, env=None):
     log = global_logger()
     name = name or command.split(" ", 1)[0]
     try:
         log.info("# running {}".format(command))
-        status = subprocess.call(command, shell=shell)
+        status = subprocess.call(command, shell=shell, env=env)
 
     except KeyboardInterrupt:
         log.error("# {} interrupted by Ctrl+C".format(name))
@@ -164,7 +164,7 @@ def xrun(
     log = log or get_stimela_logger()
 
     if log is None:
-        return xrun_nolog(command, name=command_name, shell=shell)
+        return xrun_nolog(command, name=command_name, shell=shell, env=env)
 
     # this part is never inside the container
     import stimela

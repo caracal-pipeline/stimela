@@ -417,7 +417,7 @@ class Step:
             except Exception as exc:
                 newexc = BackendError("error validating backend settings", exc)
                 raise newexc from None
-            log.info(f"building image for step '{self.fqname}' using the {backend_runner.backend_name} backend")
+            log.info(f"building dependencies for step '{self.fqname}' using the {backend_runner.backend_name} backend")
             wrapper_or_backend = backend_opts.current_wrapper or backend_opts.current_backend
             display.set_display_style(wrapper_or_backend)
             with task_stats.declare_subtask(self.name, wrapper_or_backend):

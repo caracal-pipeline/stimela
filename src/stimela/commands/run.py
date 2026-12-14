@@ -195,7 +195,7 @@ def load_recipe_files(filenames: List[str]):
 @click.command(
     "run",
     help="""
-    Execute a single cab, or a recipe from a YML file.
+    Execute a single cab, or a recipe from a YML file. Choose a backend with stimela -b BACKEND run.
     If the YML files contains multiple recipes, specify the recipe name as an extra argument.
     Use PARAM=VALUE to specify parameters for the recipe or cab. You can also use X.Y.Z=FOO to
     change any and all config and/or recipe settings.
