@@ -54,6 +54,21 @@ def test_test_aliasing():
     assert verify_output(output, "DEBUG: ### validated outputs", "DEBUG: recipe 'alias test recipe'", "DEBUG: out: 1")
 
 
+@pytest.mark.parametrize(
+    "params, expected",
+    [
+        ("mode=direct", "absent / absent"),
+        ("mode=conditional", "absent / absent"),
+        ("mode=other", "previous / previous"),
+        ("mode=conditional column.model=override", "override / override"),
+    ],
+)
+def test_unset_assignments(params, expected):
+    retcode, output = run(f"stimela -b native run test_unset_assignments.yml {params}")
+    assert retcode == 0
+    assert f"# DATA / {expected}" in output
+
+
 def test_test_nesting():
     print("===== expecting no errors =====")
     retcode, output = run("stimela -v -b native exec test_nesting.yml demo_recipe")
