@@ -322,7 +322,11 @@ class Step:
                 OmegaConf.merge(backend or {}, self.cargo.backend or {}, self.backend or {})
             )
             backend_opts = OmegaConf.to_object(OmegaConf.merge(StimelaBackendSchema, backend_opts))
-            runner.validate_backend_settings(backend_opts, log, cab=self.cargo if isinstance(self.cargo, Cab) else None)
+            # Enclosing recipe-step overrides are merged in run/build. Defer checking
+            # per-cab Nix packages until that effective backend configuration is available.
+            runner.validate_backend_settings(
+                backend_opts, log, cab=self.cargo if isinstance(self.cargo, Cab) else None, check_nix_packages=False
+            )
 
     def prevalidate(self, subst: SubstitutionNS, root=False, backend=None):
         self.finalize(backend=backend)
@@ -418,7 +422,7 @@ class Step:
                 newexc = BackendError("error validating backend settings", exc)
                 raise newexc from None
             log.info(f"building dependencies for step '{self.fqname}' using the {backend_runner.backend_name} backend")
-            wrapper_or_backend = backend_opts.current_wrapper or backend_opts.current_backend
+            wrapper_or_backend = backend_opts.current_wrapper or backend_runner.backend_name
             display.set_display_style(wrapper_or_backend)
             with task_stats.declare_subtask(self.name, wrapper_or_backend):
                 return backend_runner.build(self.cargo, log=log, rebuild=rebuild)
@@ -515,7 +519,7 @@ class Step:
             context = nullcontext()
             parent_log_info = parent_log_warning = parent_log.debug
         else:
-            wrapper_or_backend = backend_opts.current_wrapper or backend_opts.current_backend
+            wrapper_or_backend = backend_opts.current_wrapper or backend_runner.backend_name
             context = task_stats.declare_subtask(self.name, wrapper_or_backend)
             stimelogging.declare_chapter(f"{self.fqname}")
             parent_log_info, parent_log_warning = parent_log.info, parent_log.warning
@@ -784,7 +788,7 @@ class Step:
                 if type(self.cargo) is Recipe:
                     self.cargo._run(params, subst, backend=backend)
                 elif type(self.cargo) is Cab:
-                    display.set_display_style(backend_opts.current_wrapper or backend_opts.current_backend)
+                    display.set_display_style(backend_opts.current_wrapper or backend_runner.backend_name)
                     cabstat = backend_runner.run(
                         self.cargo, params=params, log=self.log, subst=subst, fqname=self.fqname
                     )

@@ -79,7 +79,10 @@ has regular access to host files and directories. With the default ``pure: true`
 Nix sets up the package search path and clears inherited environment variables.
 Declare variables the cab needs (including e.g. ``HOME`` or threading settings) in
 ``env``. With ``pure: false``, the command inherits the host environment with
-the configured ``env`` values applied.
+the configured ``env`` values applied. These overrides are also visible to the
+Nix process itself: for example, setting ``HOME`` can change where Nix looks for
+configuration and caches. If ``select`` lists additional backends, a cab with no
+Nix packages falls through to the next available backend.
 
 From a Stimela checkout, run the pinned WSClean version example with::
 
@@ -90,7 +93,10 @@ The optional build step realises the packages in the Nix store using ``nix build
 It creates no profile or garbage-collection root. Select a new flake revision to
 change versions. Stimela's ``build --rebuild`` applies to Singularity images.
 With the Slurm wrapper, ``slurm.build_local`` controls where packages are prebuilt.
-Compute nodes need Nix and access to the packages, for example via a shared store.
+The submitting host and compute nodes need Nix. Compute nodes also need access
+to the packages, for example via a shared store. If a cab overrides ``PATH``,
+Stimela invokes Nix using the executable path from the submitting host. That
+absolute path must also exist on the compute nodes.
 
 
 Singularity backend settings

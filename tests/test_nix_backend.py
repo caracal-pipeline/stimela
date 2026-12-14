@@ -7,10 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from stimela.backends.nix import build, run_nix
+from stimela.backends import nix
 from stimela.backends.slurm import SlurmOptions
 from stimela.exceptions import BackendError, BackendSpecificationError
 
+TEST_RECIPE = Path(__file__).with_name("test_nix.yml")
 DEMO = Path(__file__).resolve().parents[1] / "examples" / "nix_wsclean.yml"
 WSCLEAN = "github:phiadaarr/nixpkgs/959e1d63c733ad69b798a6b4dbe76ea777ef6471#wsclean"
 
@@ -100,9 +101,9 @@ def test_build_uses_slurm_placement(monkeypatch):
         calls.append([command, *args])
         return 1
 
-    monkeypatch.setattr(run_nix, "xrun", fake_xrun)
+    monkeypatch.setattr(nix, "xrun", fake_xrun)
     with pytest.raises(BackendError, match="exit code 1"):
-        build(SimpleNamespace(name="hello"), SimpleNamespace(nix=opts), log=None, wrapper=wrapper)
+        nix.build(SimpleNamespace(name="hello"), SimpleNamespace(nix=opts), log=None, wrapper=wrapper)
     assert calls == [
         [
             "/bin/srun",
@@ -121,4 +122,30 @@ def test_build_uses_slurm_placement(monkeypatch):
 
 def test_missing_cab_packages():
     with pytest.raises(BackendSpecificationError, match="backend.nix.packages"):
-        build(SimpleNamespace(name="mycab"), SimpleNamespace(nix=SimpleNamespace(packages=[])), log=None)
+        nix.build(SimpleNamespace(name="mycab"), SimpleNamespace(nix=SimpleNamespace(packages=[])), log=None)
+
+
+def test_cli_cab_path_override(nix_cli, tmp_path):
+    result = nix_cli("run", str(DEMO), "demo", "-c", "opts.backend.nix.env.PATH=/cab/bin")
+    assert result.returncode == 0, result.stdout
+    args, _ = json.loads((tmp_path / "nix-call.json").read_text())
+    assert ["--keep", "PATH"] == args[args.index("PATH") - 1 : args.index("PATH") + 1]
+
+
+def test_cli_native_fallback_for_unconfigured_cab(nix_cli, tmp_path):
+    result = nix_cli("run", str(TEST_RECIPE), "mixed")
+    assert result.returncode == 0, result.stdout
+    args, _ = json.loads((tmp_path / "nix-call.json").read_text())
+    assert "nixpkgs#hello" in args
+    assert (tmp_path / "native-output").exists()
+
+    result = nix_cli("run", str(TEST_RECIPE), "mixed", "-c", "opts.backend.select=nix")
+    assert result.returncode != 0
+    assert "set backend.nix.packages for cab 'touch'" in " ".join(result.stdout.split())
+
+
+def test_nested_step_provides_cab_packages(nix_cli, tmp_path):
+    result = nix_cli("run", str(TEST_RECIPE), "outer", "-c", "opts.backend.select=nix")
+    assert result.returncode == 0, result.stdout
+    args, _ = json.loads((tmp_path / "nix-call.json").read_text())
+    assert "nixpkgs#hello" in args
