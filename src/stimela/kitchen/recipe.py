@@ -40,7 +40,29 @@ from stimela.kitchen.run_state import RunConstraints
 from stimela.stimelogging import log_rich_payload, rich_console
 
 from .cab import Cab
-from .step import Step, apply_backend_varieties
+from .step import Step, apply_backend_varieties, resolve_dotted_reference
+
+
+class _AssignmentNamespace:
+    """Mirror Scabha's updates to a flat assignment dict into the nested recipe namespace."""
+
+    def __init__(self, namespace):
+        self.namespace = namespace
+
+    def __setitem__(self, name, value):
+        # SubstitutionNS expands dotted keys on assignment.
+        self.namespace[name] = value
+
+    def __contains__(self, name):
+        try:
+            section, key = resolve_dotted_reference(name, self.namespace, None, "recipe assignment")
+        except NameError:
+            return False
+        return key in section
+
+    def __delitem__(self, name):
+        section, key = resolve_dotted_reference(name, self.namespace, None, "recipe assignment")
+        del section[key]
 
 
 class DeferredAlias(Unresolved):
@@ -205,6 +227,7 @@ class Recipe(Cargo):
 
         # accumulate all assignments for a final round of evaluation
         assign = {}
+        assignment_ns = _AssignmentNamespace(subst.recipe)
 
         def do_assign(assignments):
             """Helper function to process a list of assignments.
@@ -220,12 +243,15 @@ class Recipe(Cargo):
             subst.recipe._merge_(flattened)
             # perform substitutions
             try:
-                flattened = evaluate_and_substitute(
-                    flattened, subst, subst.recipe, location=[whose.fqname], ignore_subst_errors=True, log=self.log
+                evaluated = evaluate_and_substitute(
+                    flattened, subst, assignment_ns, location=[whose.fqname], ignore_subst_errors=True, log=self.log
                 )
             except Exception as exc:
                 raise AssignmentError(f"{whose.fqname}: error evaluating assignments", exc)
-            assign.update(flattened)
+            for name in flattened.keys() - evaluated.keys():
+                # An UNSET in this block supersedes a value from an earlier block.
+                assign.pop(name, None)
+            assign.update(evaluated)
 
         # perform direct assignments
         do_assign(whose.assign)
@@ -289,7 +315,7 @@ class Recipe(Cargo):
             assign = evaluate_and_substitute(
                 assign,
                 subst,
-                subst.recipe,
+                assignment_ns,
                 location=[whose.fqname],
                 ignore_subst_errors=ignore_subst_errors,
                 log=self.log,

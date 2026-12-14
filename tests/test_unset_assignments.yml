@@ -1,0 +1,27 @@
+cabs:
+  echo:
+    command: echo
+    policies: {positional: true}
+    inputs:
+      text: {dtype: str}
+
+unset:
+  inputs:
+    mode: {dtype: str, default: direct}
+    column:
+      data: {dtype: str, default: DATA}
+      model: {dtype: str, default: MODEL_DATA}
+  assign:
+    column.model: =IF(recipe.mode == "direct", UNSET, "previous")
+    seen: =IFSET(recipe.column.model, recipe.column.model, "absent")
+  assign_based_on:
+    mode:
+      conditional:
+        column.model: =UNSET
+        seen: =IFSET(recipe.column.model, recipe.column.model, "absent")
+      DEFAULT: {}
+  steps:
+    show:
+      cab: echo
+      params:
+        text: =recipe.column.data + " / " + recipe.seen + " / " + IFSET(recipe.column.model, recipe.column.model, "absent")
