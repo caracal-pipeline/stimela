@@ -1,0 +1,25 @@
+cabs:
+  show:
+    command: echo
+    inputs:
+      store:
+        dtype: Directory
+        path_policies: {write_parent: true}
+
+repro:
+  inputs:
+    source:
+      dtype: Directory
+      path_policies: {access_parent: true}
+    other:
+      dtype: Directory
+      path_policies: {mkdir_parent: false}
+  outputs:
+    destination:
+      dtype: Directory
+      path_policies: {write_parent: true}
+  aliases:
+    cab-store: show.store
+  steps:
+    show:
+      cab: show

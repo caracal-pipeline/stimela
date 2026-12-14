@@ -230,3 +230,12 @@ def test_permission_check_outputs(tmp_path):
     print("===== expecting error for non-writable output parent =====")
     retcode, output = _run_stderr(f"stimela -b native exec {recipe_path} out-file={new_file}")
     assert retcode != 0
+
+
+def test_recipe_parent_mount_policies():
+    retcode, output = run("stimela doc test_recipe_path_policies.yml repro")
+    assert retcode == 0
+    output = " ".join(output.split())
+    assert "parameter 'source': parent mount policies" in output
+    assert "parameter 'destination': parent mount policies" in output
+    assert output.count("parent mount policies apply to cab parameters") == 2
