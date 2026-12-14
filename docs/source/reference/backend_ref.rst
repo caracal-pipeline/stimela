@@ -26,7 +26,7 @@ The ``backend`` section defined separate sub-sections per each backend, describe
             rlimits:
                 NOFILE: 10000
     
-  See https://docs.python.org/3/library/resource.html for details: all of the symbols starting with ``RLIMIT_`` are recognized and applied. Note that rlimits only apply to the native and Singularity backends running locally -- Kubernetes and Slurm have their own resource management options. 
+  See https://docs.python.org/3/library/resource.html for details: all of the symbols starting with ``RLIMIT_`` are recognized and applied. Note that rlimits only apply to the native, Nix and Singularity backends running locally -- Kubernetes and Slurm have their own resource management options.
 
 See also `comments in the source code <https://github.com/caracal-pipeline/stimela/blob/4344313b23cfca119e117fdf5d734334cc254bcf/stimela/backends/__init__.py#L44>`_ for more information.
 
@@ -43,6 +43,60 @@ The native backend has only a couple of settings::
             virtual_env: ~/venvs/my_venv
 
 It is enabled by default. The optional ``virtual_env`` setting activates a Python virtual environment before running commands. This can be useful to tweak on a per-cab basis, when playing with experimental cabs.
+
+
+.. _nix_backend_reference:
+
+Nix backend settings
+--------------------
+
+Select this experimental backend with ``stimela -b nix run`` or ``opts.backend.select: nix``.
+Install the Nix CLI on the execution host. By default Stimela passes the
+``nix-command`` and ``flakes`` experimental features on each invocation.
+Set ``flakes_feature: false`` to use the host's Nix configuration.
+
+Set ``flake`` to a package set (the default is the host's ``nixpkgs`` registry entry).
+An exact Git revision makes the selection repeatable. Set ``packages`` to one or
+more attribute names for each cab::
+
+    opts:
+        backend:
+            select: nix
+            nix:
+                flake: github:phiadaarr/nixpkgs/959e1d63c733ad69b798a6b4dbe76ea777ef6471
+    cabs:
+        wsclean:
+            command: wsclean
+            backend:
+                nix:
+                    packages: [wsclean]
+                    env:
+                        OPENBLAS_NUM_THREADS: "1"
+
+Stimela runs the cab's usual command and arguments through ``nix shell``.
+Nix downloads or builds the selected packages on first use. The command
+has regular access to host files and directories. With the default ``pure: true``,
+Nix sets up the package search path and clears inherited environment variables.
+Declare variables the cab needs (including e.g. ``HOME`` or threading settings) in
+``env``. With ``pure: false``, the command inherits the host environment with
+the configured ``env`` values applied. These overrides are also visible to the
+Nix process itself: for example, setting ``HOME`` can change where Nix looks for
+configuration and caches. If ``select`` lists additional backends, a cab with no
+Nix packages falls through to the next available backend.
+
+From a Stimela checkout, run the pinned WSClean version example with::
+
+    stimela -b nix build examples/nix_wsclean.yml demo
+    stimela -b nix run examples/nix_wsclean.yml demo
+
+The optional build step realises the packages in the Nix store using ``nix build --no-link``.
+It creates no profile or garbage-collection root. Select a new flake revision to
+change versions. Stimela's ``build --rebuild`` applies to Singularity images.
+With the Slurm wrapper, ``slurm.build_local`` controls where packages are prebuilt.
+The submitting host and compute nodes need Nix. Compute nodes also need access
+to the packages, for example via a shared store. If a cab overrides ``PATH``,
+Stimela invokes Nix using the executable path from the submitting host. That
+absolute path must also exist on the compute nodes.
 
 
 Singularity backend settings
@@ -112,7 +166,7 @@ Slurm wrapper settings
 ----------------------------
 .. _slurm_backend_reference:
 
-Slurm is a wrapper, not a backend per se. It can be used in combination with the native and Singularity backends to schedule steps as Slurm jobs (using ``srun``). Enabling it can be as simple as setting ``enable`` to true::
+Slurm is a wrapper, not a backend per se. It can be used in combination with the native, Nix and Singularity backends to schedule steps as Slurm jobs (using ``srun``). Enabling it can be as simple as setting ``enable`` to true::
 
     backend:
         slurm:

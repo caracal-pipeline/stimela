@@ -53,6 +53,8 @@ class Display:
     style_map = {
         ("native", "simple"): SimpleLocalDisplay,
         ("native", "fancy"): LocalDisplay,
+        ("nix", "simple"): SimpleLocalDisplay,
+        ("nix", "fancy"): LocalDisplay,
         ("singularity", "simple"): SimpleLocalDisplay,
         ("singularity", "fancy"): LocalDisplay,
         ("kube", "simple"): SimpleKubeDisplay,

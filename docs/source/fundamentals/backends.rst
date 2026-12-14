@@ -8,11 +8,13 @@ Stimela recipes may be executed on a variety of backends:
 
 * The **native** backend directly executes software installed on the native host OS (optionally, in a Python virtual environment). Of course, this requires that the software package in question be already installed, which can be a hassle. However, it does provide  flexibility in a development environment where things need to be tested quickly.
 
+* The experimental **Nix** backend runs each cab with the packages it declares from a Nix flake. Pin the flake revision to select the same software across machines. See :ref:`nix_backend_reference`.
+
 * The **Singularity** backend uses Singularity/Apptainer to run the step in a container (using an application image specified by the cab definition). The ``cult-cargo`` package provides an image registry for all the cabs that it bundles, which means Stimela can download the images on demand, without user intervention. This provides a zero-install experience for the user (only Stimela itself, and Singularity, needs to be available on the system), and ensures maximum reproducibility.
 
 * The **Kubernetes** backend runs each step as a *pod* on a Kubernetes (k8s) cluster. This also uses images from the registry. This backend is a modern way to provide scalable and reproducible workflows, but typically requires more setting up on the part of the cluster administrator.
 
-* The **Slurm** backend (strictly speaking, a wrapper around the Singlarity and/or native backends) will execute the steps as jobs on a Slurm cluster.
+* The **Slurm** backend (strictly speaking, a wrapper around the Singularity, native or Nix backends) will execute the steps as jobs on a Slurm cluster.
 
 The current backend can be selected by setting a global Stimela config option, namely::
 
@@ -35,7 +37,7 @@ to select backends in order of preference (i.e. use Singularity if available, el
             slurm:
                 enable: true 
 
-or by passing ``--slurm`` to ``stimela run``. Note that the Slurm wrapper only works with the native or Singularity backends.
+or by passing ``--slurm`` to ``stimela run``. Note that the Slurm wrapper only works with the native, Nix or Singularity backends.
 
 Building images
 ---------------

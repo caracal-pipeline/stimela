@@ -46,6 +46,8 @@ def validate_backend_settings(
     backend_opts: Dict[str, Any],
     log: logging.Logger,
     cab: Optional[Cab] = None,
+    *,
+    check_nix_packages: bool = True,
 ) -> BackendRunner:
     """Checks that backend settings refer to a valid backend
 
@@ -76,6 +78,9 @@ def validate_backend_settings(
             continue
         if getattr(backend, "requires_container_image", False) and isinstance(cab, Cab) and not cab.image:
             excuses[name] = "container image not specified by cab"
+            continue
+        if name == "nix" and isinstance(cab, Cab) and check_nix_packages and not opts.packages:
+            excuses[name] = f"set backend.nix.packages for cab '{cab.name}'"
             continue
         # this one wins
         backend_name = name

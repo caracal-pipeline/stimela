@@ -21,3 +21,18 @@ def test_xrun_without_event_loop():
     thread.start()
     thread.join()
     assert result == {"status": 0}
+
+
+def test_xrun_passes_child_environment(monkeypatch):
+    monkeypatch.setenv("STIMELA_PARENT_ONLY", "parent")
+    with task_stats.declare_subtask("test_xrun"):
+        status = xrun(
+            "/bin/sh",
+            ["-c", 'test "$STIMELA_CHILD" = child && test -z "$STIMELA_PARENT_ONLY"'],
+            env={"STIMELA_CHILD": "child"},
+            shell=False,
+            return_errcode=True,
+            log=logging.getLogger("test_xrun"),
+            log_command=False,
+        )
+    assert status == 0

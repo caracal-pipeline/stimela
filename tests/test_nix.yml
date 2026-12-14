@@ -1,0 +1,37 @@
+opts:
+  backend:
+    select: [nix, native]
+
+cabs:
+  greeting:
+    command: hello
+    backend:
+      nix:
+        packages: [hello]
+  local:
+    command: touch
+    args: [native-output]
+  inherited:
+    command: hello
+
+mixed:
+  steps:
+    first:
+      cab: greeting
+    second:
+      cab: local
+
+lib:
+  recipes:
+    inner:
+      steps:
+        hello:
+          cab: inherited
+
+outer:
+  steps:
+    wrapped:
+      recipe: inner
+      backend:
+        nix:
+          packages: [hello]
