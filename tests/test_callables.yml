@@ -46,7 +46,7 @@ cabs:
         dtype: str
 
   test_callable_implicit_output:
-    command: tests.test_callables.callable_function
+    command: stimela.examples.callables.callable_function
     flavour:
       kind: python
       # output is NOT specified -- should be implicitly selected since there's only one
