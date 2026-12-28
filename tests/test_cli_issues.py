@@ -1,6 +1,5 @@
 """Tests for CLI/parameter issues #490 and #438."""
 
-from .test_recipe import change_test_dir as change_test_dir
 from .test_recipe import run, verify_output
 
 # === Issue #490: assigning foo=bar from CLI only works if foo is a proper input ===
