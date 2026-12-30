@@ -2,8 +2,6 @@ import os
 import tempfile
 from unittest.mock import MagicMock
 
-from .test_recipe import change_test_dir as change_test_dir
-
 
 def test_remove_outputs_on_error():
     """Test that _remove_outputs_on_error cleans up files marked with remove_on_error (issue #290)."""
