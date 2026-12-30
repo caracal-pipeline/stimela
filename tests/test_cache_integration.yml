@@ -10,10 +10,11 @@ opts:
 
 cabs:
   test_callable_cached:
-    command: tests.test_cache_integration.cached_function
-    flavour:
-      kind: python
-      output_dict: true
+    command: |
+      print(f"cached_function({x}, '{y}')")
+      result = x * 2
+      message = y + y
+    flavour: python-code
     inputs:
       x:
         dtype: int
