@@ -75,6 +75,20 @@ versioned_recipe:
       params:
         msg: "{recipe.msg}"
 
+# Test recipe which sets a parameter that is not in this version of the cab
+recipe_with_old_feature:
+  name: recipe with old feature
+  inputs:
+    msg:
+      dtype: str
+      required: true
+  steps:
+    echo:
+      cab: versioned_echo
+      params:
+        msg: "{recipe.msg}"
+        old_feature: "test"
+
 # Test recipe with requirements
 recipe_with_requires:
   name: recipe with requirements

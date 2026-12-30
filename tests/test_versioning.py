@@ -119,7 +119,7 @@ class TestConfigPackages:
         import stimela
         from stimela.config import load_config
 
-        config = load_config()
+        config = load_config([])
         assert hasattr(config, "packages")
         assert config.packages.stimela == stimela.__version__
 
@@ -130,17 +130,6 @@ class TestConfigPackages:
 class TestVersionSpecifiers:
     """Tests for parameter version specifiers (#306)."""
 
-    def test_active_params_kept(self):
-        """Parameters matching version specifier should be active."""
-        from scabha.cargo import Parameter
-
-        from stimela.kitchen.cab import _apply_version_specifiers
-
-        p_active = Parameter(dtype="str", versions=">=2.0")
-        params = {"p_active": p_active}
-        _apply_version_specifiers(params, "2.0.0")
-        assert p_active._active is True
-
     def test_versioned_cab_active_params(self):
         """Parameters matching version should stay active in versioned cab."""
         retcode, output = run("stimela -v -b native exec test_versioning.yml versioned_recipe msg=hello")
@@ -148,57 +137,56 @@ class TestVersionSpecifiers:
 
     def test_versioned_cab_deactivated_param_warning(self):
         """Supplying a deactivated parameter should produce a warning."""
-        retcode, output = run(
-            "stimela -v -b native exec test_versioning.yml versioned_recipe msg=hello old_feature=test"
-        )
-        # old_feature has versions: "<2.0" and cab version is 2.0.0
-        # so it should be deactivated and produce a warning or be rejected
-        assert retcode == 0 or verify_output(output, "not available in version|ignoring|deactivated|unknown")
-        if retcode == 0:
-            assert verify_output(output, "not available in version|ignoring|deactivated")
+        retcode, output = run("stimela -v -b native exec test_versioning.yml recipe_with_old_feature msg=hello")
+        assert retcode == 0
+        assert verify_output(output, "'old_feature' is not available in version 2.0.0")
+        assert "--old_feature" not in output
+
+    @staticmethod
+    def make_cab(**kw):
+        from stimela.kitchen.cab import Cab
+
+        inputs = {
+            "new": dict(dtype="str", required=True, versions=">=2.0"),
+            "old": dict(dtype="str", required=True, versions="<2.0"),
+            "ranged": dict(dtype="str", versions=">=1.5,<3.0"),
+            "always": dict(dtype="str", required=True),
+            "nested": dict(old=dict(dtype="int", versions="<2.0"), versions="List[str]"),
+        }
+        return Cab(command="echo", inputs=inputs, **kw)
 
     def test_param_version_filtering_unit(self):
-        """Unit test: version specifier filtering activates/deactivates correctly."""
-        from scabha.cargo import Parameter
+        """Parameters that do not match the cab version are deactivated, and not passed to the command."""
+        cab = self.make_cab(version="2.0.0")
+        assert cab.inactive_params == {"old": "<2.0", "nested.old": "<2.0"}
+        assert not cab.inputs_outputs["old"].required
+        assert cab.inputs_outputs["new"].required and cab.inputs_outputs["always"].required
+        params = {"new": "a", "old": "b", "ranged": "c", "always": "d"}
+        assert dict(cab.filter_input_params(params)) == {"new": "a", "ranged": "c", "always": "d"}
 
-        from stimela.kitchen.cab import _apply_version_specifiers
-
-        p1 = Parameter(dtype="str", versions=">=2.0")
-        p2 = Parameter(dtype="str", versions="<2.0")
-        p3 = Parameter(dtype="str", versions=">=1.5,<3.0")
-        p4 = Parameter(dtype="str")  # no version specifier
-
-        params = {"p1": p1, "p2": p2, "p3": p3, "p4": p4}
-        _apply_version_specifiers(params, "2.0.0")
-
-        assert p1._active is True
-        assert p2._active is False
-        assert p3._active is True
-        assert p4._active is True  # no specifier means always active
+    def test_param_named_versions(self):
+        """A nested parameter that happens to be called 'versions' is still a parameter."""
+        cab = self.make_cab(version="2.0.0")
+        assert cab.inputs["nested.versions"].dtype == "List[str]"
 
     def test_param_version_filtering_no_cab_version(self):
         """When cab has no version, all params stay active."""
-        from scabha.cargo import Parameter
-
-        from stimela.kitchen.cab import _apply_version_specifiers
-
-        p1 = Parameter(dtype="str", versions=">=2.0")
-        params = {"p1": p1}
-        _apply_version_specifiers(params, None)
-
-        assert p1._active is True
+        assert self.make_cab().inactive_params == {}
 
     def test_param_version_filtering_invalid_version(self):
         """Invalid cab version should not crash, just skip filtering."""
-        from scabha.cargo import Parameter
+        assert self.make_cab(version="not-a-version").inactive_params == {}
 
-        from stimela.kitchen.cab import _apply_version_specifiers
+    def test_param_version_filtering_prerelease(self):
+        """Pre-release versions of a cab are compared like any other version."""
+        assert set(self.make_cab(version="3.1rc1").inactive_params) == {"old", "ranged", "nested.old"}
 
-        p1 = Parameter(dtype="str", versions=">=2.0")
-        params = {"p1": p1}
-        _apply_version_specifiers(params, "not-a-version")
+    def test_cab_does_not_change_definition(self):
+        """The same cab definition can be used more than once."""
+        from stimela.kitchen.cab import Cab
 
-        assert p1._active is True  # should remain active if version is invalid
+        definition = dict(command="echo", version="1.0", inputs=dict(x=dict(dtype="str", versions=">=2")))
+        assert Cab(**definition).inactive_params == Cab(**definition).inactive_params == {"x": ">=2"}
 
     def test_image_versioned_cab_filtering(self):
         """Cab with image version should filter params based on stripped version."""
@@ -207,17 +195,6 @@ class TestVersionSpecifiers:
         cab = Cab(command="echo", image="test-image:3.1.0-cc0.2.0")
         # version should be 3.1.0 after stripping
         assert cab.version == "3.1.0"
-
-    def test_unversioned_cab_all_active(self):
-        """Cab without version should keep all params active regardless of specifiers."""
-        from scabha.cargo import Parameter
-
-        from stimela.kitchen.cab import _apply_version_specifiers
-
-        p1 = Parameter(dtype="str", versions=">=1.0")
-        params = {"p1": p1}
-        _apply_version_specifiers(params, None)
-        assert p1._active is True
 
 
 # ---- Issue #373: Recipe requirements ----

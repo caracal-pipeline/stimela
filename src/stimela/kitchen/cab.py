@@ -15,7 +15,14 @@ from omegaconf.errors import OmegaConfBaseException
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 from scabha.basetypes import EmptyClassDefault, EmptyDictDefault, EmptyListDefault
-from scabha.cargo import Cargo, ListOrString, Parameter, ParameterCategory, ParameterPolicies
+from scabha.cargo import (
+    Cargo,
+    ListOrString,
+    Parameter,
+    ParameterCategory,
+    ParameterFields,
+    ParameterPolicies,
+)
 from scabha.exceptions import SchemaError
 from scabha.substitutions import substitutions_from
 
@@ -84,45 +91,65 @@ def _strip_cc_suffix(version_str: str) -> str:
     return re.sub(r"-cc\d+(\.\d+)*$", "", version_str)
 
 
-def _apply_version_specifiers(inputs_outputs, cab_version_str, log=None):
-    """Activates or deactivates parameters based on their version specifiers.
+def _split_off_version_specifiers(io, prefix=""):
+    """Splits the 'versions' fields off a (possibly nested) section of parameter schemas.
 
-    For each parameter with a 'versions' field, compares its specifier against
-    the cab version. Parameters that don't match are deactivated (marked _active=False)
-    and have their required flag cleared.
+    scabha's Parameter class has no such field, and would take a schema with an unknown field for a
+    nested section, so this must be done before the schemas are parsed.
 
     Args:
-        inputs_outputs: dict of name -> Parameter
-        cab_version_str: the version string of the cab
+        io: mapping of name -> schema, not modified
+        prefix: prefix of parameter names, for nested sections
+
+    Returns:
+        tuple of (mapping without 'versions' fields, dict of full parameter name -> specifier string)
+    """
+    schemas, specifiers = OrderedDict(), OrderedDict()
+    for name, schema in io.items():
+        if isinstance(schema, (dict, DictConfig)):
+            fields = set(schema.keys())
+            versions = schema.get("versions")
+            # a specifier starts with an operator, else this is a nested parameter called "versions", with a dtype
+            if isinstance(versions, str) and re.match(r"\s*[<>=!~]", versions):
+                specifiers[f"{prefix}{name}"] = versions
+                schema = {key: value for key, value in schema.items() if key != "versions"}
+            elif fields - ParameterFields:
+                schema, nested = _split_off_version_specifiers(schema, prefix=f"{prefix}{name}.")
+                specifiers.update(nested)
+        schemas[name] = schema
+    return schemas, specifiers
+
+
+def _find_inactive_params(specifiers, cab_version, log=None):
+    """Returns the subset of parameter version specifiers that do not match the version of the cab.
+
+    Args:
+        specifiers: dict of parameter name -> version specifier string
+        cab_version: the version string of the cab. If not set or not valid, no parameters are deactivated.
         log: optional logger
     """
-    if not cab_version_str:
-        return
+    if not cab_version or not specifiers:
+        return {}
     try:
-        cab_ver = Version(cab_version_str)
+        version = Version(cab_version)
     except InvalidVersion:
         if log:
-            log.warning(f"cab version '{cab_version_str}' is not a valid version, skipping version-based filtering")
-        return
+            log.warning(f"cab version '{cab_version}' is not a valid version, skipping version-based filtering")
+        return {}
 
-    for name, schema in inputs_outputs.items():
-        versions = getattr(schema, "versions", None)
-        if versions:
-            try:
-                spec = SpecifierSet(versions)
-            except InvalidSpecifier:
-                if log:
-                    log.warning(f"parameter '{name}': invalid version specifier '{versions}'")
-                continue
-            if cab_ver not in spec:
-                schema._active = False
-                schema.required = False
-                if log:
-                    log.debug(
-                        f"parameter '{name}' deactivated: cab version {cab_ver} does not match specifier '{versions}'"
-                    )
-            else:
-                schema._active = True
+    inactive = {}
+    for name, specifier in specifiers.items():
+        try:
+            matches = SpecifierSet(specifier).contains(version, prereleases=True)
+        except InvalidSpecifier:
+            if log:
+                log.warning(f"parameter '{name}': invalid version specifier '{specifier}'")
+            continue
+        if not matches:
+            inactive[name] = specifier
+            if log:
+                log.debug(f"parameter '{name}' deactivated: cab version {version} does not match '{specifier}'")
+    return inactive
 
 
 @dataclass
@@ -176,6 +203,9 @@ class Cab(Cargo):
     policies: ParameterPolicies = EmptyClassDefault(ParameterPolicies)
 
     def __post_init__(self):
+        # parameter version specifiers are handled here, since scabha does not know about them
+        self.inputs, input_versions = _split_off_version_specifiers(self.inputs)
+        self.outputs, output_versions = _split_off_version_specifiers(self.outputs)
         Cargo.__post_init__(self)
         for param in self.inputs.keys():
             if param in self.outputs:
@@ -199,8 +229,12 @@ class Cab(Cargo):
             if version_str != "latest":
                 self.version = _strip_cc_suffix(version_str)
 
-        # apply version specifiers to parameters
-        _apply_version_specifiers(self.inputs_outputs, self.version, log=logging.getLogger(self.name or "cab"))
+        # deactivate parameters that are not available in this version: maps name to version specifier
+        self.inactive_params = _find_inactive_params(
+            {**input_versions, **output_versions}, self.version, log=logging.getLogger(self.name or "cab")
+        )
+        for name in self.inactive_params:
+            self.inputs_outputs[name].required = False
 
         # setup wranglers
         self._wranglers = []
@@ -298,7 +332,7 @@ class Cab(Cargo):
         filtered_params = OrderedDict()
         for name, schema in self.inputs_outputs.items():
             # skip parameters deactivated by version specifier
-            if not getattr(schema, "_active", True):
+            if name in self.inactive_params:
                 continue
             # get skip setting
             skip = self.get_schema_policy(schema, "skip")
