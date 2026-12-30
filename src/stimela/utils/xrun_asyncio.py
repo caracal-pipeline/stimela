@@ -122,7 +122,11 @@ def xrun(
 
         proc = loop.run_until_complete(
             asyncio.create_subprocess_exec(
-                *command, limit=1024**3, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+                *command,
+                env=env,
+                limit=1024**3,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
             )
         )
 
