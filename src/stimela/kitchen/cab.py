@@ -1,4 +1,5 @@
 import itertools
+import logging
 import os.path
 import re
 import shlex
@@ -11,8 +12,17 @@ import rich.markup
 import yaml
 from omegaconf import MISSING, DictConfig, OmegaConf
 from omegaconf.errors import OmegaConfBaseException
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
 from scabha.basetypes import EmptyClassDefault, EmptyDictDefault, EmptyListDefault
-from scabha.cargo import Cargo, ListOrString, Parameter, ParameterCategory, ParameterPolicies
+from scabha.cargo import (
+    Cargo,
+    ListOrString,
+    Parameter,
+    ParameterCategory,
+    ParameterFields,
+    ParameterPolicies,
+)
 from scabha.exceptions import SchemaError
 from scabha.substitutions import substitutions_from
 
@@ -72,6 +82,76 @@ class ImageInfo(object):
 ImageInfoSchema = OmegaConf.structured(ImageInfo)
 
 
+def _strip_cc_suffix(version_str: str) -> str:
+    """Strips the -ccX.Y.Z suffix from a version string, if present.
+
+    This suffix is a cult-cargo convention for tagging image versions
+    with the cult-cargo release that built them.
+    """
+    return re.sub(r"-cc\d+(\.\d+)*$", "", version_str)
+
+
+def _split_off_version_specifiers(io, prefix=""):
+    """Splits the 'versions' fields off a (possibly nested) section of parameter schemas.
+
+    scabha's Parameter class has no such field, and would take a schema with an unknown field for a
+    nested section, so this must be done before the schemas are parsed.
+
+    Args:
+        io: mapping of name -> schema, not modified
+        prefix: prefix of parameter names, for nested sections
+
+    Returns:
+        tuple of (mapping without 'versions' fields, dict of full parameter name -> specifier string)
+    """
+    schemas, specifiers = OrderedDict(), OrderedDict()
+    for name, schema in io.items():
+        if isinstance(schema, (dict, DictConfig)):
+            fields = set(schema.keys())
+            versions = schema.get("versions")
+            # a specifier starts with an operator, else this is a nested parameter called "versions", with a dtype
+            if isinstance(versions, str) and re.match(r"\s*[<>=!~]", versions):
+                specifiers[f"{prefix}{name}"] = versions
+                schema = {key: value for key, value in schema.items() if key != "versions"}
+            elif fields - ParameterFields:
+                schema, nested = _split_off_version_specifiers(schema, prefix=f"{prefix}{name}.")
+                specifiers.update(nested)
+        schemas[name] = schema
+    return schemas, specifiers
+
+
+def _find_inactive_params(specifiers, cab_version, log=None):
+    """Returns the subset of parameter version specifiers that do not match the version of the cab.
+
+    Args:
+        specifiers: dict of parameter name -> version specifier string
+        cab_version: the version string of the cab. If not set or not valid, no parameters are deactivated.
+        log: optional logger
+    """
+    if not cab_version or not specifiers:
+        return {}
+    try:
+        version = Version(cab_version)
+    except InvalidVersion:
+        if log:
+            log.warning(f"cab version '{cab_version}' is not a valid version, skipping version-based filtering")
+        return {}
+
+    inactive = {}
+    for name, specifier in specifiers.items():
+        try:
+            matches = SpecifierSet(specifier).contains(version, prereleases=True)
+        except InvalidSpecifier:
+            if log:
+                log.warning(f"parameter '{name}': invalid version specifier '{specifier}'")
+            continue
+        if not matches:
+            inactive[name] = specifier
+            if log:
+                log.debug(f"parameter '{name}' deactivated: cab version {version} does not match '{specifier}'")
+    return inactive
+
+
 @dataclass
 class Cab(Cargo):
     """Represents a cab i.e. an atomic task in a recipe.
@@ -89,6 +169,10 @@ class Cab(Cargo):
     # if set, the cab is run in a container, and this is the image name
     # if not set, commands are run by the native runner
     image: Optional[Any] = None
+
+    # optional version string for the cab. If not set, auto-populated from image.version
+    # (with any -ccX.Y.Z suffix stripped). Used for version-based parameter filtering.
+    version: Optional[str] = None
 
     # command to run, inside the container or natively
     # this is not split into individual arguments, but passed to sh -c as is
@@ -119,6 +203,9 @@ class Cab(Cargo):
     policies: ParameterPolicies = EmptyClassDefault(ParameterPolicies)
 
     def __post_init__(self):
+        # parameter version specifiers are handled here, since scabha does not know about them
+        self.inputs, input_versions = _split_off_version_specifiers(self.inputs)
+        self.outputs, output_versions = _split_off_version_specifiers(self.outputs)
         Cargo.__post_init__(self)
         for param in self.inputs.keys():
             if param in self.outputs:
@@ -135,6 +222,19 @@ class Cab(Cargo):
                     raise CabValidationError(f"cab {self.name}: invalid image setting", exc)
             else:
                 raise CabValidationError(f"cab {self.name}: invalid image setting")
+
+        # auto-populate version from image.version if not explicitly set
+        if self.version is None and self.image and self.image.version:
+            version_str = self.image.version
+            if version_str != "latest":
+                self.version = _strip_cc_suffix(version_str)
+
+        # deactivate parameters that are not available in this version: maps name to version specifier
+        self.inactive_params = _find_inactive_params(
+            {**input_versions, **output_versions}, self.version, log=logging.getLogger(self.name or "cab")
+        )
+        for name in self.inactive_params:
+            self.inputs_outputs[name].required = False
 
         # setup wranglers
         self._wranglers = []
@@ -177,6 +277,8 @@ class Cab(Cargo):
         tree.add(f"command: {self.command}")
         if self.image:
             tree.add(f"image: {self.image}")
+        if self.version:
+            tree.add(f"version: {self.version}")
         ## moved to backend.native options
         # if self.virtual_env:
         #     tree.add(f"virtual environment: {self.virtual_env}")
@@ -225,10 +327,13 @@ class Cab(Cargo):
 
     def filter_input_params(self, params: Dict[str, Any], apply_nom_de_guerre=True):
         """Filters dict of params, returning only those that should be passed to a cab
-        (i.e. inputs or named outputs, and not skipped and not implicit)
+        (i.e. inputs or named outputs, and not skipped and not implicit and not deactivated by version)
         """
         filtered_params = OrderedDict()
         for name, schema in self.inputs_outputs.items():
+            # skip parameters deactivated by version specifier
+            if name in self.inactive_params:
+                continue
             # get skip setting
             skip = self.get_schema_policy(schema, "skip")
             if skip is None and schema.implicit:
