@@ -7,6 +7,7 @@ Verifies that cab.management.environment is applied to all backends:
 """
 
 import os
+import subprocess
 
 from omegaconf import OmegaConf
 
@@ -102,27 +103,34 @@ def test_singularity_backend_options_env_via_omegaconf():
 # --- Native backend env tests ---
 
 
-def _build_native_env(management_env):
-    """Reproduce the native backend env merging logic from run_native.py."""
-    env = None
-    if management_env:
-        env = os.environ.copy()
-        env.update(management_env)
-    return env
+ENV_RECIPE = """
+cabs:
+  show-env:
+    command: printenv STIMELA_TEST_CAB_VAR STIMELA_TEST_OUTER_VAR
+    management:
+      environment:
+        STIMELA_TEST_CAB_VAR: from-cab
+env_recipe:
+  steps:
+    show:
+      cab: show-env
+"""
 
 
-def test_native_management_env_applied():
-    """Native backend should merge cab.management.environment into subprocess env."""
-    env = _build_native_env({"MY_VAR": "hello"})
-    assert env is not None
-    assert env["MY_VAR"] == "hello"
-    assert "PATH" in env
-
-
-def test_native_no_env_returns_none():
-    """Native backend should return None env when no management env is set."""
-    assert _build_native_env({}) is None
-    assert _build_native_env(None) is None
+def test_native_env_reaches_command(tmp_path):
+    """The native backend passes cab.management.environment to the command, on top of the outer environment."""
+    (tmp_path / "recipe.yml").write_text(ENV_RECIPE)
+    result = subprocess.run(
+        ["stimela", "-b", "native", "run", "recipe.yml", "env_recipe"],
+        cwd=tmp_path,
+        env=dict(os.environ, STIMELA_TEST_OUTER_VAR="from-outside"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "from-cab" in result.stdout
+    assert "from-outside" in result.stdout
 
 
 # --- Kube backend env tests ---
