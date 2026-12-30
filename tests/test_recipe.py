@@ -230,3 +230,12 @@ def test_permission_check_outputs(tmp_path):
     print("===== expecting error for non-writable output parent =====")
     retcode, output = _run_stderr(f"stimela -b native exec {recipe_path} out-file={new_file}")
     assert retcode != 0
+
+
+def test_issue324():
+    """Test that non-required outputs do not cause errors when unresolved"""
+    print("===== expecting no errors for non-required output =====")
+    retcode, output = run("stimela -v -b native exec test_issue324.yml recipe")
+    assert retcode == 0
+    print(output)
+    assert verify_output(output, "recipe 'recipe' executed successfully")
