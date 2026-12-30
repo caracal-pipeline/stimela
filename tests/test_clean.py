@@ -1,7 +1,6 @@
 import os
 import shutil
 
-from .test_recipe import change_test_dir as change_test_dir
 from .test_recipe import run, verify_output
 
 
